@@ -1,0 +1,491 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String             @id @default(cuid())
+  email             String             @unique
+  password          String
+  name              String
+  avatar            String?
+  role              UserRole           @default(LEARNER)
+  status            UserStatus         @default(ACTIVE)
+  emailVerified     Boolean            @default(false)
+  emailVerifiedAt   DateTime?
+  lastLogin         DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  
+  // Relations
+  courses           CourseEnrollment[]
+  referralLinks     ReferralLink[]
+  transactions      Transaction[]
+  invoices          Invoice[]
+  blogPosts         BlogPost[]
+  securityLogs      SecurityLog[]
+  commissions       Commission[]
+  
+  @@map("users")
+}
+
+model Course {
+  id                  Int                  @id @default(autoincrement())
+  title               String
+  subtitle            String?
+  description         String
+  longDescription     String?
+  slug                String               @unique
+  category            String
+  subcategory         String?
+  level               CourseLevel
+  duration            String
+  startDate           DateTime
+  endDate             DateTime
+  format              String
+  language            String              @default("English")
+  image               String?
+  status              CourseStatus        @default(DRAFT)
+  featured            Boolean             @default(false)
+  badges              String[]
+  features            String[]
+  requirements        String[]
+  outcomes            String[]
+  curriculum          Json?
+  pricing             Json
+  stats               Json?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  
+  // Relations
+  categoryRel         Category            @relation(fields: [categoryId], references: [id])
+  categoryId          String
+  instructor          Faculty             @relation(fields: [instructorId], references: [id])
+  instructorId        String
+  partner             Partner?            @relation(fields: [partnerId], references: [id])
+  partnerId           String?
+  enrollments         CourseEnrollment[]
+  referralLinks       ReferralLink[]
+  coupons             CouponCourse[]
+  
+  @@map("courses")
+}
+
+model Category {
+  id            String        @id @default(cuid())
+  name          String
+  slug          String        @unique
+  description   String?
+  image         String?
+  parentId      String?
+  status        Status        @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  
+  // Relations
+  parent        Category?     @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children      Category[]    @relation("CategoryHierarchy")
+  courses       Course[]
+  
+  @@map("categories")
+}
+
+model Faculty {
+  id              String        @id @default(cuid())
+  name            String
+  email           String        @unique
+  title           String
+  department      String
+  specialization  String[]
+  bio             String?
+  image           String?
+  qualifications  String[]
+  experience      Int           @default(0)
+  status          Status        @default(ACTIVE)
+  social          Json?
+  rating          Float         @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  // Relations
+  courses         Course[]
+  
+  @@map("faculty")
+}
+
+model Partner {
+  id              String        @id @default(cuid())
+  name            String
+  logo            String?
+  description     String?
+  website         String?
+  type            PartnerType
+  status          Status        @default(ACTIVE)
+  location        String?
+  specializations String[]
+  contactPerson   Json?
+  partnershipDate DateTime      @default(now())
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  // Relations
+  courses         Course[]
+  
+  @@map("partners")
+}
+
+model CourseEnrollment {
+  id              String              @id @default(cuid())
+  userId          String
+  courseId        Int
+  status          EnrollmentStatus    @default(ENROLLED)
+  progress        Float               @default(0)
+  completedAt     DateTime?
+  certificateUrl  String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  
+  // Relations
+  user            User                @relation(fields: [userId], references: [id])
+  course          Course              @relation(fields: [courseId], references: [id])
+  
+  @@unique([userId, courseId])
+  @@map("course_enrollments")
+}
+
+model ReferralLink {
+  id            String            @id @default(cuid())
+  userId        String
+  courseId      Int?
+  productId     String?
+  code          String            @unique
+  url           String
+  clicks        Int               @default(0)
+  conversions   Int               @default(0)
+  revenue       Float             @default(0)
+  status        Status            @default(ACTIVE)
+  expiresAt     DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  
+  // Relations
+  user          User              @relation(fields: [userId], references: [id])
+  course        Course?           @relation(fields: [courseId], references: [id])
+  commissions   Commission[]
+  
+  @@map("referral_links")
+}
+
+model Commission {
+  id              String            @id @default(cuid())
+  userId          String
+  referralLinkId  String
+  saleAmount      Float
+  commissionRate  Float
+  commissionAmount Float
+  status          CommissionStatus  @default(PENDING)
+  saleDate        DateTime          @default(now())
+  paidDate        DateTime?
+  currency        String            @default("USD")
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  
+  // Relations
+  user            User              @relation(fields: [userId], references: [id])
+  referralLink    ReferralLink      @relation(fields: [referralLinkId], references: [id])
+  
+  @@map("commissions")
+}
+
+model Coupon {
+  id            String          @id @default(cuid())
+  code          String          @unique
+  type          CouponType
+  value         Float
+  description   String?
+  minPurchase   Float?
+  maxDiscount   Float?
+  usageLimit    Int?
+  usedCount     Int             @default(0)
+  validFrom     DateTime
+  validTo       DateTime
+  status        Status          @default(ACTIVE)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  
+  // Relations
+  courses       CouponCourse[]
+  transactions  Transaction[]
+  
+  @@map("coupons")
+}
+
+model CouponCourse {
+  id        String    @id @default(cuid())
+  couponId  String
+  courseId  Int
+  
+  // Relations
+  coupon    Coupon    @relation(fields: [couponId], references: [id])
+  course    Course    @relation(fields: [courseId], references: [id])
+  
+  @@unique([couponId, courseId])
+  @@map("coupon_courses")
+}
+
+model Transaction {
+  id              String            @id @default(cuid())
+  userId          String
+  courseId        Int?
+  amount          Float
+  currency        String            @default("USD")
+  paymentMethod   String
+  transactionId   String            @unique
+  status          TransactionStatus @default(PENDING)
+  paymentGateway  String
+  gatewayResponse Json?
+  couponId        String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  
+  // Relations
+  user            User              @relation(fields: [userId], references: [id])
+  coupon          Coupon?           @relation(fields: [couponId], references: [id])
+  invoice         Invoice?
+  
+  @@map("transactions")
+}
+
+model Invoice {
+  id              String          @id @default(cuid())
+  invoiceNumber   String          @unique
+  userId          String
+  transactionId   String          @unique
+  items           Json
+  subtotal        Float
+  tax             Float           @default(0)
+  discount        Float           @default(0)
+  total           Float
+  currency        String          @default("USD")
+  status          InvoiceStatus   @default(DRAFT)
+  dueDate         DateTime
+  paidDate        DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  // Relations
+  user            User            @relation(fields: [userId], references: [id])
+  transaction     Transaction     @relation(fields: [transactionId], references: [id])
+  
+  @@map("invoices")
+}
+
+model BlogPost {
+  id              String          @id @default(cuid())
+  title           String
+  slug            String          @unique
+  excerpt         String?
+  content         String
+  featuredImage   String?
+  authorId        String
+  category        String
+  tags            String[]
+  status          ContentStatus   @default(DRAFT)
+  publishedAt     DateTime?
+  views           Int             @default(0)
+  likes           Int             @default(0)
+  comments        Int             @default(0)
+  seoTitle        String?
+  seoDescription  String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  // Relations
+  author          User            @relation(fields: [authorId], references: [id])
+  
+  @@map("blog_posts")
+}
+
+model Event {
+  id              String          @id @default(cuid())
+  title           String
+  slug            String          @unique
+  description     String?
+  content         String?
+  featuredImage   String?
+  startDate       DateTime
+  endDate         DateTime
+  startTime       String
+  endTime         String
+  venue           String
+  venueAddress    String?
+  eventType       EventType
+  capacity        Int
+  registrations   Int             @default(0)
+  price           Float           @default(0)
+  currency        String          @default("USD")
+  organizer       Json?
+  speakers        Json?
+  status          ContentStatus   @default(DRAFT)
+  tags            String[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("events")
+}
+
+model Journal {
+  id              String          @id @default(cuid())
+  title           String
+  slug            String          @unique
+  abstract        String
+  content         String
+  authors         Json
+  keywords        String[]
+  category        String
+  volume          Int
+  issue           Int
+  pages           String
+  doi             String          @unique
+  publishedDate   DateTime
+  pdfUrl          String?
+  citations       Int             @default(0)
+  downloads       Int             @default(0)
+  status          JournalStatus   @default(UNDER_REVIEW)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  @@map("journals")
+}
+
+model SecurityLog {
+  id          String          @id @default(cuid())
+  userId      String?
+  action      String
+  resource    String
+  ipAddress   String
+  userAgent   String?
+  status      SecurityStatus
+  details     Json?
+  timestamp   DateTime        @default(now())
+  
+  // Relations
+  user        User?           @relation(fields: [userId], references: [id])
+  
+  @@map("security_logs")
+}
+
+model Settings {
+  id          String          @id @default(cuid())
+  key         String          @unique
+  value       Json
+  category    String
+  description String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  
+  @@map("settings")
+}
+
+// Enums
+enum UserRole {
+  ADMIN
+  EDITOR
+  LEARNER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum Status {
+  ACTIVE
+  INACTIVE
+}
+
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PartnerType {
+  HOSPITAL
+  UNIVERSITY
+  RESEARCH_INSTITUTE
+  GOVERNMENT
+  NGO
+}
+
+enum EnrollmentStatus {
+  ENROLLED
+  IN_PROGRESS
+  COMPLETED
+  DROPPED
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
+  REJECTED
+}
+
+enum CouponType {
+  PERCENTAGE
+  FIXED
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum EventType {
+  ONLINE
+  OFFLINE
+  HYBRID
+}
+
+enum JournalStatus {
+  UNDER_REVIEW
+  PUBLISHED
+  REJECTED
+}
+
+enum SecurityStatus {
+  SUCCESS
+  FAILED
+  BLOCKED
+}
